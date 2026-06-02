@@ -1,0 +1,63 @@
+# --- Environments ---
+venv/
+.venv/
+.env/
+
+# --- Data (download at runtime) ---
+data/
+cache_data/
+*.npy
+*.parquet
+*.bin
+
+# --- Model checkpoints ---
+models/
+*.pt
+*.pth
+*.ckpt
+checkpoints/
+
+# --- Nanochat cache ---
+.cache/
+.cache/nanochat/
+
+# --- Wandb logs ---
+wandb/
+
+# --- Python cache ---
+__pycache__/
+*.pyc
+*.pyo
+*~
+
+# --- IDE ---
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# --- OS ---
+.DS_Store
+Thumbs.db
+
+# --- Papers (PDFs are large, download separately) ---
+papers/
+
+# --- Tokenizer (download from nanochat) ---
+experiments/77M/tokenizer/
+
+# --- Large refs artifacts ---
+refs/ncps/misc/
+refs/ncps/docs/
+refs/nanochat/nanochat/dev/
+refs/nanochat/nanochat/uv.lock
+refs/nanochat/nanochat/.python-version
+refs/nanochat/nanochat/.claude/
+refs/nanochat/.git/
+refs/bitnet_refs/BitNet_official/
+refs/bitnet_refs/bitnet_reversed_1/
+refs/bitnet_refs/bitnet_reversed_2/
+
+# --- Temp files ---
+*.tmp
+*.log

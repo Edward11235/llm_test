@@ -1,0 +1,6 @@
+{
+    "name": "50M_episode",
+    "preset": "50M",
+    "episode_ratio": 0.3,
+    "run": "episode_50M_mixed"
+}

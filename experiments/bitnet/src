@@ -1,0 +1,125 @@
+"""
+Dataset for Ternary LLM training
+"""
+
+import torch
+from torch.utils.data import Dataset
+from transformers import GPT2Tokenizer
+
+
+class TextDataset(Dataset):
+    """
+    Dataset for language modeling
+    Loads text files and creates input/label pairs
+    """
+    def __init__(self, data_path, tokenizer, max_length=1024, stride=512):
+        self.tokenizer = tokenizer
+        self.max_length = max_length
+        self.stride = stride
+        
+        # Load and tokenize text
+        print(f"Loading data from {data_path}...")
+        with open(data_path, 'r', encoding='utf-8') as f:
+            text = f.read()
+        
+        print(f"Tokenizing {len(text)} characters...")
+        self.tokens = tokenizer.encode(text)
+        print(f"Total tokens: {len(self.tokens)}")
+        
+        # Create chunks
+        self.chunks = []
+        for i in range(0, len(self.tokens) - max_length, stride):
+            chunk = self.tokens[i:i + max_length + 1]  # +1 for labels
+            if len(chunk) == max_length + 1:
+                self.chunks.append(chunk)
+        
+        print(f"Created {len(self.chunks)} chunks")
+    
+    def __len__(self):
+        return len(self.chunks)
+    
+    def __getitem__(self, idx):
+        chunk = self.chunks[idx]
+        
+        # Input: all tokens except last
+        input_ids = torch.tensor(chunk[:-1], dtype=torch.long)
+        
+        # Labels: all tokens except first (shifted by 1)
+        labels = torch.tensor(chunk[1:], dtype=torch.long)
+        
+        return {'input_ids': input_ids, 'labels': labels}
+
+
+class StreamingDataset(Dataset):
+    """
+    Streaming dataset for large files
+    Loads chunks on-demand instead of pre-loading all tokens
+    """
+    def __init__(self, data_path, tokenizer, max_length=1024, stride=512):
+        self.data_path = data_path
+        self.tokenizer = tokenizer
+        self.max_length = max_length
+        self.stride = stride
+        
+        # Get file size and estimate token count
+        with open(data_path, 'r', encoding='utf-8') as f:
+            f.seek(0, 2)
+            self.file_size = f.tell()
+        
+        # Estimate number of chunks (rough estimate)
+        avg_chars_per_token = 4  # Rough estimate for English
+        estimated_tokens = self.file_size / avg_chars_per_token
+        self.num_chunks = int(estimated_tokens / stride)
+        
+        print(f"Streaming dataset: ~{self.num_chunks} chunks")
+    
+    def __len__(self):
+        return self.num_chunks
+    
+    def __getitem__(self, idx):
+        # Calculate byte position (rough estimate)
+        avg_chars_per_token = 4
+        start_pos = int(idx * self.stride * avg_chars_per_token)
+        
+        # Read chunk from file
+        with open(self.data_path, 'r', encoding='utf-8') as f:
+            f.seek(start_pos)
+            text = f.read(self.max_length * avg_chars_per_token + 1000)
+        
+        # Tokenize
+        tokens = self.tokenizer.encode(text)
+        
+        # Truncate/pad to max_length
+        if len(tokens) > self.max_length + 1:
+            tokens = tokens[:self.max_length + 1]
+        elif len(tokens) < self.max_length + 1:
+            tokens = tokens + [self.tokenizer.eos_token_id] * (self.max_length + 1 - len(tokens))
+        
+        input_ids = torch.tensor(tokens[:-1], dtype=torch.long)
+        labels = torch.tensor(tokens[1:], dtype=torch.long)
+        
+        return {'input_ids': input_ids, 'labels': labels}
+
+
+if __name__ == "__main__":
+    # Test dataset
+    tokenizer = GPT2Tokenizer.from_pretrained('gpt2')
+    tokenizer.pad_token = tokenizer.eos_token
+    
+    # Create dummy data
+    test_text = "Hello world! This is a test dataset for training a ternary LLM. " * 100
+    
+    import tempfile
+    with tempfile.NamedTemporaryFile(mode='w', suffix='.txt', delete=False) as f:
+        f.write(test_text)
+        temp_path = f.name
+    
+    dataset = TextDataset(temp_path, tokenizer, max_length=128, stride=64)
+    
+    print(f"Dataset length: {len(dataset)}")
+    sample = dataset[0]
+    print(f"Input shape: {sample['input_ids'].shape}")
+    print(f"Labels shape: {sample['labels'].shape}")
+    
+    import os
+    os.unlink(temp_path)

@@ -1,0 +1,8 @@
+{
+    "runs": [
+        {"preset": "50M",  "episode_ratio": 0.3, "run": "scaling_50M"},
+        {"preset": "100M", "episode_ratio": 0.3, "run": "scaling_100M"},
+        {"preset": "200M", "episode_ratio": 0.3, "run": "scaling_200M"},
+        {"preset": "400M", "episode_ratio": 0.3, "run": "scaling_400M"}
+    ]
+}

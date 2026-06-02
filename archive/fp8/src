@@ -1,0 +1,68 @@
+"""
+Configuration for 50M parameter LLM training on SmolLM-Corpus
+"""
+
+class Config:
+    # Model architecture - TRUE 50M parameters
+    vocab_size = 50257  # GPT-2 tokenizer
+    n_positions = 1024  # Context length
+    n_embd = 512  # Hidden size (reduced)
+    n_layer = 8  # Number of layers (reduced)
+    n_head = 8  # Number of attention heads
+    n_inner = 2048  # Intermediate size (4x n_embd)
+    
+    # Calculate total parameters
+    # Embedding: vocab_size * n_embd = 50257 * 768 ≈ 38.6M
+    # Each layer: ~0.9M params
+    # Total: ~50M
+    
+    # Training hyperparameters (optimized for better convergence)
+    batch_size = 16  # Per GPU batch size
+    gradient_accumulation_steps = 8
+    effective_batch_size = batch_size * gradient_accumulation_steps  # 128
+    
+    learning_rate = 1e-3  # Increased from 6e-4 for faster convergence
+    min_lr = 1e-4  # 10% of max
+    weight_decay = 0.1  # Higher for better generalization
+    adam_beta1 = 0.9
+    adam_beta2 = 0.95
+    
+    warmup_steps = 2000  # Longer warmup for stability
+    max_steps = 50000  # Faster convergence with quality data
+    
+    # NF4 quantization
+    use_nf4 = True
+    double_quant = True
+    quant_type = "nf4"
+    
+    # Memory optimization
+    gradient_checkpointing = True
+    mixed_precision = "bf16"  # RTX 5080 supports BF16
+    
+    # Data - SmolLM-Corpus
+    dataset_name = "HuggingFaceTB/SmolLM-Corpus"
+    data_subset = "fineweb-edu-dedup"  # or "cosmopedia-v2"
+    max_tokens = 2_500_000_000  # 2.5B tokens target
+    cache_dir = "data/cache"
+    
+    # Data mixing (50% Fineweb-Edu + 50% Cosmopedia)
+    use_mixed_data = True
+    fineweb_ratio = 0.5
+    cosmopedia_ratio = 0.5
+    
+    # Checkpoints
+    checkpoint_dir = "checkpoints"
+    save_every = 2500  # More frequent saves
+    eval_every = 500
+    
+    # Logging
+    log_dir = "logs"
+    use_wandb = True
+    wandb_project = "50m-llm-smolm-corpus"
+    
+    # Paths
+    tokenizer_path = "tokenizer"
+    model_path = "checkpoints/final_model"
+    
+    # Validation
+    val_split = 0.01  # 1% for validation

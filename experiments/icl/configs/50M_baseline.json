@@ -1,0 +1,6 @@
+{
+    "name": "50M_baseline",
+    "preset": "50M",
+    "episode_ratio": 0.0,
+    "run": "baseline_50M_std"
+}
