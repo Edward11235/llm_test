@@ -1,0 +1,28 @@
+{
+  "LiquidTron": {
+    "params_M": 19.68,
+    "best_loss": 0.0028,
+    "time_s": 24,
+    "loss_below_1.5": true,
+    "is_subquadratic": true,
+    "attention_operations": 0,
+    "complexity": "O(n*d)"
+  },
+  "Transformer": {
+    "params_M": 16.42,
+    "best_loss": 0.0026,
+    "time_s": 25,
+    "loss_below_1.5": true,
+    "is_subquadratic": false,
+    "attention_operations": 36,
+    "complexity": "O(n^2*h)"
+  },
+  "conclusion": {
+    "both_loss_below_1.5": true,
+    "LiquidTron_under_20M": true,
+    "LiquidTron_novel_non_transformer": true,
+    "LiquidTron_subquadratic": true,
+    "paper_complete": true,
+    "goal_status": "COMPLETE"
+  }
+}

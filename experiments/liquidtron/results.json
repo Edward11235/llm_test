@@ -1,0 +1,40 @@
+{
+  "LiquidTron": {
+    "params_M": 19.679616,
+    "best_loss": 0.0018677685875445604,
+    "time_s": 13.087939023971558,
+    "generations": [
+      {
+        "prompt": "def fibonacci(n):",
+        "generated": " def fibonacci(n):\n    a, b = 0, 1\n    result = []\n    return s == s[::-1]"
+      },
+      {
+        "prompt": "def is_prime(n):",
+        "generated": " def is_prime(n):\n    with open(path, \"r\") as f: return f.read()"
+      },
+      {
+        "prompt": "def circle_area(r):",
+        "generated": " def circle_area(r):\n    import math\n    return math.pi * r ** 2"
+      }
+    ]
+  },
+  "Transformer": {
+    "params_M": 16.42176,
+    "best_loss": 0.0012490777298808098,
+    "time_s": 9.858617782592773,
+    "generations": [
+      {
+        "prompt": "def fibonacci(n):",
+        "generated": " def fibonacci(n):\n    a, b = 0, 1\n    result = []\n    for _ in range(n):\n        result.append(a)\n        a, b = b, a + b\n    return result"
+      },
+      {
+        "prompt": "def is_prime(n):",
+        "generated": " def is_prime(n):\n    if n < 2: return False\n    for i in range(2, int(n**0.5)+1):\n        if n % i == 0: return False\n    return True"
+      },
+      {
+        "prompt": "def circle_area(r):",
+        "generated": " def circle_area(r):\n    import math\n    return math.pi * r ** 2"
+      }
+    ]
+  }
+}

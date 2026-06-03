@@ -1,0 +1,675 @@
+================================================================================
+INNOVATION CONCEPTS FOR NON-TRANSFORMER LLM BACKBONE
+================================================================================
+Brainstormed from math, physics, neuroscience, and ML.
+Goal: Replace Transformer attention with more parameter-efficient mechanisms
+at ~20M scale.
+
+================================================================================
+1. MATHEMATICS
+================================================================================
+
+1.1 PDE / Neural Operator
+- Tokens evolve under a learned PDE (diffusion, reaction-diffusion, advection)
+- Same PDE params reused at every timestep → extremely parameter-efficient
+- Global mixing via diffusion (heat equation spreads information across sequence)
+- Key operators: ∂u/∂t = D·∇²u (diffusion), ∂u/∂t = f(u) (reaction)
+- Neural Fourier Operator (FNO): convolution via FFT in frequency domain
+
+1.2 Koopman Operator Theory
+- Nonlinear dynamics become LINEAR in "observable" space
+- Learn a linear operator K such that g(x_{t+1}) = K·g(x_t)
+- For sequences: project tokens to observables, apply K (linear), project back
+- O(n·d) complexity, extremely parameter efficient (just K matrix)
+- Key challenge: finding good observables g(·)
+
+1.3 Hamiltonian / Symplectic Mechanics
+- Phase space: position q and momentum p
+- Hamiltonian H(q,p) = total energy; dynamics: dq/dt = ∂H/∂p, dp/dt = -∂H/∂q
+- Symplectic integration preserves phase space volume, stable over long rollouts
+- Tokens evolve on an energy landscape defined by content
+- Efficient use: H is learned with few params (scalar energy function)
+
+1.4 Lagrangian Mechanics / Principle of Least Action
+- System takes path minimizing action S = ∫L dt
+- Lagrangian L = T - V (kinetic - potential)
+- Can frame token evolution as minimization of a path integral
+- Links to variational inference / ELBO
+
+1.5 Lie Groups / Symmetries
+- Continuous symmetry groups: rotations, translations, scaling
+- Equivariant layers: output transforms same way as input under symmetry
+- For LLMs: token representations should be equivariant under certain transforms
+- Lie algebra generators provide efficient infinitesimal transformations
+
+1.6 Information Geometry
+- Fisher information metric defines distance between probability distributions
+- Natural gradient: steepest descent in distribution space, not parameter space
+- Could inform how tokens move through representation space
+- KL-divergence as geometric distance
+
+1.7 Optimal Transport
+- Wasserstein distance: minimal "cost" to transform one distribution to another
+- For sequences: measure how much token distributions have "moved"
+- Sinkhorn algorithm for efficient OT computation
+- Potentially replaces attention with earth-mover alignment
+
+1.8 Sparse Coding / Dictionary Learning
+- Represent each token as sparse linear combination of atoms from a dictionary
+- Only top-k atoms active per token → efficient, interpretable
+- KSVD / ISTA for sparse coding
+- Key: sparse activation uses few parameters per inference
+
+1.9 Graph Theory / Random Walks
+- Sequence latent graph: tokens are nodes, edges learned
+- Information propagates via random walk / PageRank
+- Personalized PageRank: restart probability biases local vs global mixing
+- Expander graphs: sparse but well-connected for efficient diffusion
+
+1.10 Spectral Graph Theory
+- Graph Laplacian: L = D - A
+- Eigenvectors of L give natural "frequencies" of the graph
+- Spectral filtering: graph convolution via eigenvalue weighting
+- Related to Fourier analysis on graphs
+
+1.11 Topological Data Analysis
+- Persistent homology: topological features across scales
+- Barcodes capture births/deaths of holes, components, cavities
+- Could characterize token manifold topology during computation
+
+1.12 Calculus of Variations
+- Functionals mapping functions to scalars
+- Euler-Lagrange equations give extremal functions
+- Token dynamics as solution to variational problem
+
+1.13 Renormalization Group (RG)
+- Coarse-graining: integrate out fine details, keep essential structure
+- Kadanoff block spin: average nearby spins to get effective interaction
+- Multi-scale token representations: coarse-to-fine hierarchy
+- MERA tensor network: specific RG-inspired architecture
+
+1.14 Wavelet / Multi-Resolution Analysis
+- Decompose signal into different frequency scales
+- Wavelet coefficients: sparse representation of information at each scale
+- Sequence processed at multiple time scales simultaneously
+- Efficient: most information in low-frequency, details in high-frequency
+
+1.15 Frame Theory
+- Overcomplete representations (more basis vectors than dimension)
+- Redundant but robust: loss of some coefficients doesn't lose info
+- Tight frames: Parseval-like energy preservation
+
+1.16 Category Theory
+- Functorial learning: maps between categories preserve structure
+- Universal properties: constructions defined by unique mappings
+- Sheaf theory: local-to-global consistency
+
+1.17 Geometric Algebra / Clifford Algebra
+- Unified algebra for scalars, vectors, bivectors, etc.
+- Geometric product: a·b + a∧b (inner + outer product)
+- Could represent token interactions as geometric products
+- Particularly expressive per parameter
+
+1.18 Random Matrix Theory
+- Spectra of large random matrices follow universal laws
+- Marchenko-Pastur distribution for eigenvalues
+- Could inform initialization and regularization of weight matrices
+
+1.19 Chaos Theory
+- Lyapunov exponents: rate of divergence of nearby trajectories
+- Sensitive dependence on initial conditions
+- For LLMs: controlled chaos could enable diverse generation
+- Strange attractors: bounded but non-periodic dynamics
+
+1.20 Ergodic Theory
+- Time averages = space averages for ergodic systems
+- Long trajectories explore entire state space
+- Relevance: mixing properties of token dynamics
+
+1.21 Variational Inference / ELBO
+- Evidence Lower Bound: log p(x) ≥ E_q[log p(x|z)] - KL(q(z)||p(z))
+- Learn approximate posterior q(z|x) over latent states
+- Token representations as latent variables with structured priors
+
+1.22 Optimal Control Theory
+- Hamilton-Jacobi-Bellman: optimal value function
+- Linear-Quadratic Regulator (LQR): optimal control for linear systems
+- Tokens as state, learned dynamics as control law
+- Pontryagin's maximum principle: necessary conditions for optimal control
+
+1.23 Convex Optimization / Proximal Operators
+- Proximal operator: prox_f(y) = argmin_x [f(x) + ||x-y||²/2]
+- Can be seen as implicit gradient step
+- Differentiable optimization layers for learning
+
+1.24 Mirror Descent
+- Optimization on Riemannian manifold with Bregman divergence
+- Natural gradient for online learning
+- Could inform token update dynamics respecting geometry
+
+1.25 Nesterov Acceleration / Momentum
+- Faster convergence through momentum
+- For LLMs: accelerated information propagation through layers
+- Polyak heavy-ball vs Nesterov accelerated gradient
+
+================================================================================
+2. PHYSICS
+================================================================================
+
+2.1 Statistical Mechanics / Partition Function
+- Z = Σ e^{-βE} for microstates
+- Free energy: F = -kT log Z
+- Token states = microstates, attention = partition function over interactions
+- Boltzmann distribution gives probability of each state
+
+2.2 Spin Glass / Ising Model
+- Binary (±1) spins on lattice, J_ij coupling between i,j
+- Hamiltonian: H = -Σ J_ij s_i s_j
+- Phase transition: paramagnetic → ferromagnetic / spin glass
+- Token tokens as spins, learned J_ij as interactions
+- Metropolis / Gibbs sampling for inference
+
+2.3 Gauge Theory
+- Gauge symmetry: physics unchanged under local transformations
+- Vector potential A_μ, field strength F_μν = ∂_μA_ν - ∂_νA_μ
+- Parallel transport: how vectors move along paths
+- For sequences: gauge-invariant transport of information between tokens
+
+2.4 Quantum Mechanics
+- Superposition: ψ = Σ α_i φ_i (linear combination of states)
+- Measurement: collapse to eigenstate with probability |⟨φ_i|ψ⟩|²
+- Quantum operators: self-adjoint operators on Hilbert space
+- Schrödinger equation: iℏ∂ψ/∂t = Hψ
+- For LLMs: tokens as complex-valued states, unitary evolution
+
+2.5 Quantum Field Theory (QFT)
+- Fields φ(x) at each spacetime point
+- Creation/annihilation operators: a^†, a
+- Fock space: states with variable number of particles
+- Interaction: φ⁴ theory, Yukawa coupling
+- For sequences: each token "creates" particles that mediate interactions
+
+2.6 AdS/CFT Correspondence
+- Duality between gravity in AdS and CFT on boundary
+- Bulk: tensor network (MERA), boundary: quantum state
+- Holographic entanglement entropy: S = Area/4G
+- Suggests hierarchy of representations: deeper layers = larger scale
+
+2.7 Holographic Principle
+- Information in volume encoded on boundary surface
+- Maximum degrees of freedom scales with area not volume
+- For LLMs: maybe full expressivity doesn't need all parameters
+
+2.8 Entropy / Thermodynamics
+- Second law: entropy always increases
+- Shannon entropy: H = -Σ p_i log p_i
+- von Neumann entropy: S = -Tr(ρ log ρ) for quantum states
+- Token evolution as entropy-increasing process (information spreading)
+- Maybe the "attention" mechanism is entropy-maximizing
+
+2.9 Information Thermodynamics
+- Landauer's principle: erasing 1 bit requires kT ln 2 energy
+- Szilard engine: information can be converted to work
+- Fluctuation theorems: Jarzynski equality, Crooks fluctuation theorem
+- For LLMs: token computations have a thermodynamic cost
+
+2.10 Diffusion Process
+- Fick's law: J = -D·∇c (flux = -diffusivity × gradient)
+- ∂c/∂t = D·∇²c (heat/diffusion equation)
+- Tokens diffuse through representation space
+- Natural global mixing: after enough time, all tokens "know" about each other
+- Very few parameters (just diffusion tensor D)
+
+2.11 Reaction-Diffusion Systems
+- Chemical waves and patterns (Belousov-Zhabotinsky, Turing patterns)
+- ∂u/∂t = D_u·∇²u + f(u,v), ∂v/∂t = D_v·∇²v + g(u,v)
+- Local reactions + global diffusion = rich dynamics
+- For LLMs: token-token reactions via local interaction, global info via diffusion
+
+2.12 Wave Equation / Acoustics
+- ∂²u/∂t² = c²·∇²u (wave equation)
+- Waves carry information at finite speed
+- Interference, diffraction, resonance
+- For sequences: information propagates as waves through token states
+- Huygens principle: each point is source of spherical waves
+
+2.13 Soliton Theory
+- Self-reinforcing solitary wave packet (solution of KdV, NLS)
+- Maintains shape while traveling
+- Could represent persistent "concepts" through model layers
+- Korteweg-de Vries (KdV): ∂_t u + u·∂_x u + ∂_x³u = 0
+
+2.14 Synchronization / Kuramoto Model
+- Coupled oscillators: dθ_i/dt = ω_i + (K/N)·Σ sin(θ_j - θ_i)
+- Spontaneous synchronization above critical coupling K_c
+- Tokens as oscillators, phases synchronize via coupling
+- Information = collective phase state
+- Very efficient: just coupling matrix K_ij and natural frequencies ω_i
+
+2.15 Cellular Automata
+- Discrete state, discrete time, local update rule
+- Rule 110: Turing complete (universal computation)
+- Wolfram's classes: fixed → periodic → chaotic → complex
+- For LLMs: extremely simple rules producing complex computation
+- Minimal parameters (just rule specification)
+
+2.16 Fractal Geometry
+- Self-similarity across scales: Koch snowflake, Sierpinski, Mandelbrot
+- Fractal dimension: measures complexity at different scales
+- Recursive self-similar architectures
+- Parameter efficient: same substructure at every scale
+
+2.17 Self-Organized Criticality
+- Systems naturally evolve to critical point
+- Avalanche dynamics (BTW sandpile model)
+- Power-law distributions of event sizes
+- Optimal computational capacity at criticality (Edge of Chaos)
+- For LLMs: maybe optimal dynamics are at the edge of stability/chaos
+
+2.18 Turbulence / Cascade
+- Energy cascade from large to small scales (Kolmogorov k^{-5/3})
+- Inverse cascade: energy from small to large (2D turbulence)
+- Vortex stretching, intermittency
+- For sequences: information cascade across token scales
+
+2.19 Quantum Walks
+- Quantum analogue of random walk
+- Coherent superposition of paths → interference
+- Quadratic speedup over classical random walk (for hitting time)
+- For LLMs: faster mixing through interference effects
+
+2.20 Tensor Networks (DMRG / MERA / PEPS)
+- Matrix Product States (MPS): 1D quantum states
+- MERA: multi-scale entanglement renormalization
+- Efficient representation of large tensors via decomposition
+- Natural architecture for sequences: MPS as context mixer
+- Extremely parameter efficient: O(N·d²) vs O(N²)
+
+2.21 Eigenstate Thermalization Hypothesis
+- Isolated quantum system thermalizes locally
+- Eigenstates look "thermal" for local observables
+- For LLMs: token representations thermalize to equilibrium distribution
+
+================================================================================
+3. BRAIN SCIENCE / NEUROSCIENCE
+================================================================================
+
+3.1 Predictive Coding
+- Cortical hierarchy: top-down predictions, bottom-up prediction errors
+- Each layer predicts activity of layer below
+- Only surprise/error propagates upward
+- For LLMs: feedforward = predictions, feedback = error correction
+- No attention needed: information flows through mismatch minimization
+- Extremely parameter efficient: predictions use simple linear transforms
+
+3.2 Free Energy Principle / Active Inference
+- Biological systems minimize variational free energy
+- F = -log p(observations|model) + KL[q(ϕ)||p(ϕ)]
+- Perception = updating beliefs to explain sensations
+- Action = sampling environment to match predictions
+- For LLMs: inference as free energy minimization over token states
+
+3.3 Hebbian Learning / STDP
+- "Neurons that fire together, wire together"
+- Spike-timing-dependent plasticity: Δw ∝ (t_pre - t_post)
+- Local, unsupervised learning rule
+- For LLMs: activations-tied weight updates, not backprop
+
+3.4 Cortical Columns
+- Neocortex organized in columns (~100μm), each ~10K neurons
+- Each column: local processing unit, all 6 layers
+- Input layer 4, output layers 2/3 and 5
+- For LLMs: each column = local processing element, columns interact
+- Modular, repeating structure → parameter efficient
+
+3.5 Grid Cells / Place Cells
+- Grid cells: hexagonal grid, spatial navigation (entorhinal cortex)
+- Place cells: specific location encoding (hippocampus)
+- For LLMs: positional encoding as grid cell firing patterns
+- Hexagonal grid phase relationships for relative position
+
+3.6 Neuromodulation
+- Dopamine: reward prediction error (reinforcement)
+- Acetylcholine: attention, learning rate
+- Noradrenaline: arousal, exploration-exploitation tradeoff
+- Serotonin: mood, time-scale of reward
+- For LLMs: dynamic gating of information based on "state"
+
+3.7 Oscillations / Brain Rhythms
+- Theta (4-8 Hz): memory encoding/retrieval, navigation
+- Gamma (30-100 Hz): local computation, attention
+- Alpha (8-12 Hz): inhibition, idling
+- Delta (1-4 Hz): deep sleep, memory consolidation
+- For LLMs: multi-frequency processing at different timescales
+- Phase-amplitude coupling: theta phase modulates gamma power
+
+3.8 Phase Precession
+- Hippocampal place cells fire at progressively earlier theta phases
+- Phase codes position within place field
+- For LLMs: token position coded by phase relative to oscillation
+- Phase = position, amplitude = content
+
+3.9 Canonical Microcircuit
+- Standard 6-layer cortical circuit with 3 main cell types:
+  - Pyramidal (excitatory, long-range)
+  - Parvalbumin (inhibitory, local, fast)
+  - Somatostatin (inhibitory, dendritic, modulatory)
+- For LLMs: specialized cell types → specialized sub-modules
+  - Excitatory = feedforward, inhibitory = normalization/gating
+
+3.10 Sparse Coding
+- V1 simple cells: Gabor filters, sparse responses
+- Only ~1-4% of neurons active at any time
+- Sparse distributed representation: maximal capacity
+- For LLMs: sparse activation = efficient use of parameters
+- Winner-take-all / k-winners-take-all for sparsity
+
+3.11 Dendritic Computation
+- Single neuron: not just point, but complex dendritic tree
+- Dendrites: independent computational subunits
+- Branch-specific plasticity: different branches learn different things
+- NMDA spikes: regenerative events in individual dendrites
+- For LLMs: each "dendrite" = conditional computation path
+
+3.12 Lateral Inhibition
+- Active neurons suppress neighbors
+- Sharpens responses, creates competition
+- Edge detection in V1, contrast enhancement
+- For LLMs: sharpens attention, creates winner-take-all dynamics
+
+3.13 Divisive Normalization
+- Response = stimulus / (normalization factor)
+- Explains contrast gain control in vision
+- For LLMs: attention softmax is a form of normalization
+- Could replace softmax with more biologically plausible mechanism
+
+3.14 Working Memory / Persistent Activity
+- Sustained neural firing in prefrontal cortex without external input
+- Delay-period activity maintains information
+- For LLMs: "memory tokens" maintained across layers
+- Learned maintenance dynamics
+
+3.15 Hippocampal Index Theory
+- Hippocampus = index of neocortical locations
+- Compressed representation pointing to distributed cortical patterns
+- For LLMs: compressed latent indexing into full embedding space
+
+3.16 Neural Manifold / Population Geometry
+- High-dimensional neural activity lives on low-dimensional manifold
+- Geometry of manifold reflects computation
+- For LLMs: token representations should lie on smooth manifold
+- Curvature, geodesics determine how tokens transform
+
+3.17 Excitation-Inhibition Balance
+- E/I ratio tightly regulated (~4:1 in cortex)
+- Imbalance → seizures (too much E) or coma (too much I)
+- Critical regime for optimal computation
+- For LLMs: gating = inhibitory control, representations = excitatory
+
+3.18 Attention as Routing (Attention Schema Theory)
+- Attention = control mechanism routing information
+- Not a computation itself, but a selector of what to compute
+- For LLMs: separate routing from computation
+- Routing could be done with very few parameters
+
+3.19 Global Workspace Theory
+- Conscious access: information enters global workspace
+- Competition for access to workspace → global broadcasting
+- For LLMs: memory token competes for "global broadcast"
+
+3.20 Replay / Consolidation
+- Hippocampal replay during sleep and rest
+- Sequences replayed at compressed timescale
+- Consolidation: transfer from hippocampus to neocortex
+- For LLMs: offline replay for training efficiency / knowledge consolidation
+
+3.21 Structural Plasticity
+- Synapses grow and retract (not just strengthen/weaken)
+- Network topology changes over time
+- For LLMs: dynamic architecture adjustment during training
+
+3.22 Winner-Take-All Circuits
+- Most active neuron suppresses all others
+- Creates categorical decisions from graded inputs
+- For LLMs: token selection / routing decisions
+- Computationally efficient (only updates winners)
+
+3.23 Pattern Completion
+- Hippocampal CA3: given partial input, reconstruct full pattern
+- Attractor dynamics: Hopfield network
+- For LLMs: given partial context, generate complete continuation
+- Content-addressable memory
+
+3.24 Reservoir Computing / Liquid State Machines
+- Fixed random recurrent network (reservoir)
+- Trainable readout layer
+- Reservoir expands input dimensionality nonlinearly
+- For LLMs: input tokens → reservoir (fixed, parallel) → readout (trained)
+- Only readout trained: extremely parameter efficient
+
+3.25 Echo State Networks
+- Similar to reservoir, with "echo state property"
+- Inputs "echo" through reservoir dynamics
+- For LLMs: token sequence echoes through fixed recurrent net
+- Cheap: only output weights trained
+
+3.26 Neural Deconstruction
+- Simplify structured network to simpler form
+- Opposed to constructive neurogenesis
+- Pruning-based efficiency
+
+================================================================================
+4. MACHINE LEARNING (novel/less-explored)
+================================================================================
+
+4.1 Mixture of Experts (MoE)
+- Multiple "expert" networks, routing function selects which to use
+- Conditional computation: each input activates subset of experts
+- For 20M: 4 experts × 5M each, router selects top-1 or top-2
+- More capacity per parameter via sparsity
+
+4.2 Hypernetworks
+- Small network (hypernet) generates weights of larger network
+- Weight generation conditioned on input or learned latent
+- W_θ(x) = hypernet(x) → dynamic weights per input
+- Parameter efficient: hypernet is small, generated weights are large
+
+4.3 Weight Agnostic / Plastic Networks
+- Fixed topology, learned plasticity rules
+- Δw = η·f(x_i, x_j, w_ij) — weight changes based on local info
+- For LLMs: weights computed on the fly from activations
+- Fast weight: token-dependent weight generation
+
+4.4 Neural Architecture Search (NAS)
+- Search over possible architectures
+- DARTS: differentiable relaxation
+- ENAS: weight sharing
+- For LLMs: could discover optimal non-attention structure
+
+4.5 Linear Recurrent Units (LRU)
+- Diagonal linear recurrence: h_t = Λ·h_{t-1} + B·x_t
+- y_t = C·h_t + D·x_t
+- Parallelizable via associative scan (as in Mamba)
+- State-space model: continuous-time linear ODE discretized
+
+4.6 DeltaNet
+- Gated Delta Rule: h_t = λ·h_{t-1} + (1-λ)·f(x_t)·g(x_t)
+- Key-Value like: f=key, g=value
+- Linear complexity, parallel training
+
+4.7 RetNet
+- Retention mechanism: three forms (parallel, recurrent, chunkwise)
+- XPos + RoPE decay for position modeling
+- O(n·d) parallel training, O(d) recurrent inference
+
+4.8 RWKV
+- Time-dependent mixture of linear and WKV operators
+- WKV: attention-like but O(n·d) via recurrence
+- Token shift, channel mixing, time mixing
+
+4.9 SSM (State Space Models)
+- General continuous-time linear system
+- Discretized with ZOH or bilinear transform
+- S4: structured state space with HiPPO initialization
+- Mamba: selective SSM with input-dependent dynamics
+
+4.10 JumpReLU / Conditional Computation
+- Sparse activation with JumpReLU
+- Most neurons output zero → efficient
+- Only relevant computations performed
+
+4.11 Fast Weights
+- One network generates weight updates for another in same forward pass
+- W = W0 + ΔW(x), where ΔW = uv^T or low-rank
+- Dynamic, context-dependent weight matrices
+- Very efficient: low-rank update leverages full matrix capacity
+
+4.12 Memory-Augmented Networks
+- Differentiable Neural Computer (DNC)
+- External memory matrix read/written via attention
+- For LLMs: compact controller + large external memory
+- Most parameters in memory (fixed), controller is small
+
+4.13 Set Transformers
+- Permutation-invariant processing via learned pooling
+- Induced set attention: learnable inducing points
+- O(m·n) where m is inducing points (small), n is sequence length
+- Parameter efficient: inducing points are learned queries
+
+4.14 Transformers with Linear Attention
+- Replace softmax with feature map: φ · φ^T
+- φ(x) = elu(x)+1 or simpler kernels
+- O(n·d²) instead of O(n²·d)
+- FAST: linear in sequence length
+
+4.15 Linformer / Nystromformer
+- Low-rank approximation of attention matrix
+- Down-project K,V dimensions via learned projections
+- Nystrom: landmark points, approximate attention via SVD
+
+4.16 Synthesizer
+- Learn attention weights directly (no query-key dot product)
+- y = softmax(W)·V where W is learned
+- Task-specific attention without pairwise comparison
+
+4.17 Affine / Kernel Attention
+- Replace softmax with polynomial or kernel function
+- K(x,y) = (x·y + c)^d (polynomial)
+- K(x,y) = exp(-||x-y||²/σ²) (RBF)
+- Not bounded by 0-1 softmax constraint
+
+4.18 Electronic / Circuit Theory
+- Memristors: resistance depends on charge history
+- Can implement local Hebbian learning in hardware
+- Adaptive filter theory: LMS, RLS for sequential prediction
+
+4.19 Reinforcement Learning / Policy Gradients
+- Token generation as Markov decision process
+- PPO, GRPO for language model training
+- Chain-of-thought as trajectory optimization
+
+4.20 Active Learning
+- Model selects most informative examples
+- Uncertainty sampling, query-by-committee
+
+4.21 Curriculum Learning
+- Start easy, progressively harder
+- Smoothly increase task difficulty
+- For LLMs: short contexts → long, simple patterns → complex
+
+================================================================================
+5. PROMISING COMBINATIONS (hybrid ideas)
+================================================================================
+
+5.1 PDE-Diffusion + Sparse Coding
+- Tokens diffuse through learned PDE (global mixing)
+- Sparse coding in the PDE's coefficient space (efficient representation)
+- Diffusion tensor = sparse dictionary atoms
+- Very few parameters: diff_coeff + sparsity threshold
+
+5.2 Koopman + Tensor Network
+- Koopman observable space = tensor decomposed (MPS/TT)
+- Linear operator K on MPS-compressed observables
+- Simultaneously linear in time AND parameter efficient
+- O(d²) instead of O(d²·m) for classical Koopman
+
+5.3 Predictive Coding + Fast Weights
+- Top-down prediction errors drive fast weight updates
+- Error → ΔW = η·error·x → next timestep uses updated weights
+- Local learning rules, no backprop through time
+- Potentially very fast adaptation
+
+5.4 Kuramoto Oscillator + Phase Encoding
+- Token content encoded in oscillator amplitude
+- Position encoded in oscillator phase
+- Coupling K_ij mediates synchronization across tokens
+- After relaxation: phase relations encode token relationships
+- Extremely sparse parameterization (just coupling matrix)
+
+5.5 Lagrangian Mechanics + Optimal Control
+- Token trajectory through layer space minimizes action
+- L = T - V: kinetic from token change, potential from interaction
+- Optimal control: learned policy that generates minimal-action path
+- HJB equation for optimal value function
+
+5.6 Spin Glass + Hopfield Networks
+- Token states as spin configuration
+- Energy: E = -Σ J_ij s_i·s_j - Σ h_i·s_i
+- Attention as energy minimization via mean-field or sampling
+- Update: s_i_new = sign(Σ J_ij s_j + h_i)
+- Completely replaces attention with spin dynamics
+
+5.7 Multi-Resolution Wavelet + Learnable Scaling
+- Decompose sequence into multiple frequency bands
+- Low-freq = global structure, high-freq = local details
+- Process each band with different (smaller) networks
+- Reconstruct via inverse wavelet transform
+- Parameter efficient: small nets per band, not one big net
+
+5.8 Lie Group Equivariant + Hypernetwork
+- Token representations equivariant under Lie group actions
+- Hypernetwork generates Lie algebra generators on-the-fly
+- Learn transformation group parameters, not full weight matrix
+
+5.9 MERA + Koopman
+- MERA: hierarchical tensor network (RG-inspired)
+- At each scale: disentangler + isometry (unitary gates)
+- Koopman operator at top scale (linear dynamics of coarse variables)
+- Built-in multi-scale + linear dynamics
+
+5.10 Neural PDE with Learned Solver
+- Instead of hand-designed PDE, learn the PDE itself
+- Neural operator: PDE → solution map
+- No attention, just convolution and nonlinearity
+- Mesh-independent: works for any sequence length
+
+5.11 Quantum-Inspired Complex-Valued Net
+- Token states as complex vectors (real + imaginary)
+- Layer weights as complex unitary matrices
+- Activation = complex nonlinearity (e.g., modReLU, complex cardioid)
+- Unitary evolution preserves norm → no exploding/vanishing gradients
+- Complex numbers provide 2x representational capacity per parameter
+
+5.12 Hamiltonian Mechanics with Learnable Symmetries
+- Learn a Lagrangian L(q, dq/dt) from data
+- Euler-Lagrange equations determine dynamics
+- Noether's theorem connects symmetries to conserved quantities
+- For LLMs: learned conserved quantities = stable concepts across layers
+
+5.13 Wave Interference + Hopfield
+- Token information encoded as wave patterns
+- Interaction = wave interference (constructive/destructive)
+- Hopfield-type energy with wave-like interaction
+- Retrieval = pattern completion via interference pattern
+
+================================================================================
+ANALYSIS NOTES (to fill in during Step 2)
+================================================================================
+
+Candidate: ________________________________
+Why it might beat Transformer at 20M: ________________________________
+Parameter count projection: ________________________________
+Complexity: ________________________________
+Key challenge: ________________________________
+Verdict: KEEP / DROP / NEEDS MORE THOUGHT
+

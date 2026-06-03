@@ -1,0 +1,96 @@
+{
+  "fwnet": {
+    "loss": 1.6325800970662385e-05,
+    "score": 1,
+    "params": 16.693444,
+    "results": [
+      [
+        "fibo",
+        false
+      ],
+      [
+        "is_prime",
+        false
+      ],
+      [
+        "pal",
+        false
+      ],
+      [
+        "circle_area",
+        false
+      ],
+      [
+        "safe_div",
+        false
+      ],
+      [
+        "rev",
+        false
+      ],
+      [
+        "avg",
+        false
+      ],
+      [
+        "is_even",
+        false
+      ],
+      [
+        "max_of_two",
+        false
+      ],
+      [
+        "fact",
+        true
+      ]
+    ]
+  },
+  "transformer": {
+    "loss": 0.013915675692260265,
+    "score": 10,
+    "params": 16.42176,
+    "results": [
+      [
+        "fibo",
+        true
+      ],
+      [
+        "is_prime",
+        true
+      ],
+      [
+        "pal",
+        true
+      ],
+      [
+        "circle_area",
+        true
+      ],
+      [
+        "safe_div",
+        true
+      ],
+      [
+        "rev",
+        true
+      ],
+      [
+        "avg",
+        true
+      ],
+      [
+        "is_even",
+        true
+      ],
+      [
+        "max_of_two",
+        true
+      ],
+      [
+        "fact",
+        true
+      ]
+    ]
+  }
+}

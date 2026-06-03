@@ -1,0 +1,143 @@
+{
+  "fnm": {
+    "loss": 0.0,
+    "score": 2,
+    "params": 17.002598,
+    "results": [
+      [
+        "fibo",
+        false
+      ],
+      [
+        "is_prime",
+        false
+      ],
+      [
+        "pal",
+        false
+      ],
+      [
+        "circle_area",
+        false
+      ],
+      [
+        "safe_div",
+        true
+      ],
+      [
+        "rev",
+        false
+      ],
+      [
+        "avg",
+        false
+      ],
+      [
+        "is_even",
+        false
+      ],
+      [
+        "max_of_two",
+        false
+      ],
+      [
+        "fact",
+        true
+      ]
+    ]
+  },
+  "convmixer": {
+    "loss": 0.0,
+    "score": 3,
+    "params": 20.00384,
+    "results": [
+      [
+        "fibo",
+        false
+      ],
+      [
+        "is_prime",
+        true
+      ],
+      [
+        "pal",
+        false
+      ],
+      [
+        "circle_area",
+        false
+      ],
+      [
+        "safe_div",
+        false
+      ],
+      [
+        "rev",
+        false
+      ],
+      [
+        "avg",
+        false
+      ],
+      [
+        "is_even",
+        true
+      ],
+      [
+        "max_of_two",
+        false
+      ],
+      [
+        "fact",
+        true
+      ]
+    ]
+  },
+  "transformer": {
+    "loss": 0.011544974520802498,
+    "score": 10,
+    "params": 16.42176,
+    "results": [
+      [
+        "fibo",
+        true
+      ],
+      [
+        "is_prime",
+        true
+      ],
+      [
+        "pal",
+        true
+      ],
+      [
+        "circle_area",
+        true
+      ],
+      [
+        "safe_div",
+        true
+      ],
+      [
+        "rev",
+        true
+      ],
+      [
+        "avg",
+        true
+      ],
+      [
+        "is_even",
+        true
+      ],
+      [
+        "max_of_two",
+        true
+      ],
+      [
+        "fact",
+        true
+      ]
+    ]
+  }
+}
