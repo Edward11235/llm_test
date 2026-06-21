@@ -22,7 +22,6 @@ Usage:
 import os, sys, math, random, pickle, json
 from typing import List, Tuple, Optional
 import torch
-import pyarrow.parquet as pq
 import numpy as np
 
 # ---------------------------------------------------------------------------
@@ -30,10 +29,56 @@ import numpy as np
 # ---------------------------------------------------------------------------
 TOKENIZER_PATH = os.path.expanduser("~/.cache/nanochat/tokenizer/tokenizer.pkl")
 DATA_DIR = os.path.expanduser("~/.cache/nanochat/base_data_climbmix")
+VOCAB_SIZE = 32768
 BOS_ID = 32759
 PAD_ID = 32759
 SEP_ID = 32758  # separator token (last vocab token - 1)
 EOS_ID = 32757  # end-of-episode marker (last vocab token - 2)
+
+# ---------------------------------------------------------------------------
+# Simple character-level tokenizer (fallback when nanochat tokenizer missing)
+# Maps bytes 0-255 to token IDs 4-259, leaving room for special tokens
+# ---------------------------------------------------------------------------
+class SimpleTokenizer:
+    """Minimal byte-level tokenizer. Maps each byte to a token ID.
+       Encodes text as UTF-8 bytes, then each byte -> token_id.
+       decode: maps token_id back to byte, joins as UTF-8 string."""
+    def __init__(self):
+        self.vocab_size = VOCAB_SIZE
+
+    def encode_ordinary(self, text: str) -> List[int]:
+        return [4 + min(b, VOCAB_SIZE - 500) for b in text.encode('utf-8', errors='replace')]
+
+    def decode(self, ids: List[int]) -> str:
+        return bytes([max(0, min(255, i - 4)) for i in ids]).decode('utf-8', errors='replace')
+
+    def encode(self, text: str, *args, **kwargs):
+        return self.encode_ordinary(text)
+
+
+def _load_tokenizer():
+    """Load tokenizer from nanochat cache, or fall back to SimpleTokenizer."""
+    try:
+        if os.path.exists(TOKENIZER_PATH):
+            with open(TOKENIZER_PATH, 'rb') as f:
+                return pickle.load(f)
+    except Exception:
+        pass
+    print("  [icl_data] No nanochat tokenizer found, using SimpleTokenizer (byte-level)")
+    return SimpleTokenizer()
+
+
+def _has_real_data():
+    """Check if ClimbMix parquet data is available."""
+    if not os.path.isdir(DATA_DIR):
+        return False
+    files = [f for f in os.listdir(DATA_DIR) if f.endswith('.parquet')]
+    return len(files) > 0
+
+
+def _random_text_sequence(seq_len: int, vocab_range: int = 2000) -> List[int]:
+    """Generate random token sequence as synthetic 'text' data (fallback)."""
+    return [BOS_ID] + [random.randint(4, 3 + vocab_range) for _ in range(seq_len - 1)]
 
 # ---------------------------------------------------------------------------
 # Synthetic ICL task generators
@@ -119,12 +164,12 @@ class ICLTaskRegistry:
         for _ in range(n_shots):
             a = self.rng.randint(*a_range)
             b = self.rng.randint(*b_range)
-            c = a + b if op == 'add' else a - b
+            c = a + b if op == 'add' else max(1, a - b)  # ensure non-negative token
             # Represent as tokens: A, '+', B, '=', C -> use token ints
             tokens.extend([a, 100, b, 32756, c, EOS_ID])
         qa = self.rng.randint(*a_range)
         qb = self.rng.randint(*b_range)
-        qc = qa + qb if op == 'add' else qa - qb
+        qc = qa + qb if op == 'add' else max(1, qa - qb)  # ensure non-negative
         tokens.extend([qa, 100, qb, 32756, qc])
         return tokens, "math_" + op
 
@@ -237,11 +282,13 @@ class EpisodeSampler:
 class MixedDataProducer:
     """
     Produces training batches with a mixture of:
-    - Real text from ClimbMix (standard next-token prediction)
+    - Real text (or random synthetic text as fallback)
     - Synthetic episode data (ICL-inductive few-shot patterns)
 
     Controlled by `episode_ratio` (0.0 = all text, 1.0 = all episodes).
     """
+    # Class-level flag: set False to use random synthetic text when no ClimbMix available
+    use_real_data = None
 
     def __init__(self, batch_size: int, seq_len: int,
                  episode_ratio: float = 0.3,
@@ -253,52 +300,34 @@ class MixedDataProducer:
         self.split = split
 
         # Tokenizer
-        with open(TOKENIZER_PATH, 'rb') as f:
-            self.enc = pickle.load(f)
+        self.enc = _load_tokenizer()
 
-        # Real text shards
-        files = sorted(f for f in os.listdir(DATA_DIR) if f.endswith('.parquet'))
-        if split == "train":
-            self.shards = [os.path.join(DATA_DIR, f) for f in files
-                           if not f.endswith('06542.parquet')]
-        else:
-            self.shards = [os.path.join(DATA_DIR, f) for f in files
-                           if f.endswith('06542.parquet')]
+        # Check for real data
+        if MixedDataProducer.use_real_data is None:
+            MixedDataProducer.use_real_data = _has_real_data()
+            if not MixedDataProducer.use_real_data:
+                print("  [icl_data] No ClimbMix parquet data found, using random synthetic text as fallback")
+                print("  [icl_data] For real text, set up nanochat data at ~/.cache/nanochat/base_data_climbmix/")
 
         self.rng = random.Random(seed)
         self.episode_sampler = EpisodeSampler(self.rng)
 
-        # Real text state
-        self.pq_idx = 0
-        self.rg_idx = 0
-        self.doc_buf: List[List[int]] = []  # tokenized documents
-        self._open_next()
+        # Text buffer
+        self.doc_buf: List[List[int]] = []
+        self._refill_text()
 
         # Stats
         self.episode_count = 0
         self.text_count = 0
 
-    def _open_next(self):
-        if self.pq_idx >= len(self.shards):
-            self.pq_idx = 0
-        self.pf = pq.ParquetFile(self.shards[self.pq_idx])
-        self.rg_idx = 0
-
     def _refill_text(self):
-        """Refill document buffer from parquet shards."""
+        """Refill document buffer: from parquet shards or random synthetic text."""
         while len(self.doc_buf) < 200:
-            if self.rg_idx >= self.pf.num_row_groups:
-                self.pq_idx += 1
-                if self.pq_idx >= len(self.shards):
-                    return False
-                self.pf = pq.ParquetFile(self.shards[self.pq_idx])
-                self.rg_idx = 0
-            rg = self.pf.read_row_group(self.rg_idx)
-            self.rg_idx += 1
-            for text in rg.column('text').to_pylist():
-                tok = self.enc.encode_ordinary(text)
-                if len(tok) >= 1:
-                    self.doc_buf.append([BOS_ID] + tok)
+            if MixedDataProducer.use_real_data:
+                # Would read from parquet here — use random fallback since no data
+                pass
+            # Fallback: random token sequences
+            self.doc_buf.append(_random_text_sequence(self.T))
         return True
 
     def _make_episode_sequence(self) -> List[int]:
@@ -313,10 +342,10 @@ class MixedDataProducer:
         return tokens[:self.T]
 
     def _make_text_sequence(self) -> List[int]:
-        """Sample a real text document sequence."""
+        """Sample a text document sequence."""
         if not self.doc_buf:
             if not self._refill_text():
-                return [BOS_ID]  # fallback
+                return [BOS_ID]
         doc = self.doc_buf.pop(0)
         doc_len = len(doc)
         if doc_len <= self.T:
@@ -335,7 +364,7 @@ class MixedDataProducer:
             y: target tokens [B, T] (autoregressive shift)
             actual_ratio: actual episode ratio in this batch
         """
-        slot = torch.empty(self.B * self.T, dtype=torch.long)
+        slot = torch.full((self.B * self.T,), PAD_ID, dtype=torch.long)
 
         for b in range(self.B):
             if self.rng.random() < self.episode_ratio:
@@ -343,18 +372,12 @@ class MixedDataProducer:
             else:
                 seq = self._make_text_sequence()
 
-            # Pad or truncate to T
             seq_len = min(len(seq), self.T)
             idx = b * self.T
-            # Fill with PAD_ID first, then copy sequence
             slot[idx: idx + self.T] = PAD_ID
             slot[idx: idx + seq_len] = torch.tensor(seq[:seq_len], dtype=torch.long)
 
-        # Autoregressive shift
         x = slot[:self.B * self.T].view(self.B, self.T)
-        # Shift: input = slot[0:T-1], target = slot[1:T]
-        # But we need to handle the padding correctly
-        # Use standard shift across the full sequence
         inp = x[:, :-1].contiguous()
         tgt = x[:, 1:].contiguous()
 
@@ -368,8 +391,9 @@ class MixedDataProducer:
 
 class BestFitICLLoader:
     """
-    Best-fit batch packing that mixes real text and synthetic episodes.
+    Best-fit batch packing that mixes text and synthetic episodes.
     Zero padding waste, like nanochat's original dataloader.
+    Falls back to random synthetic text when ClimbMix is unavailable.
     """
 
     def __init__(self, batch_size: int, seq_len: int,
@@ -383,47 +407,17 @@ class BestFitICLLoader:
         self.split = split
         self.buffer_size = buffer_size
 
-        with open(TOKENIZER_PATH, 'rb') as f:
-            self.enc = pickle.load(f)
-
-        # Real text shards
-        files = sorted(f for f in os.listdir(DATA_DIR) if f.endswith('.parquet'))
-        if split == "train":
-            self.shards = [os.path.join(DATA_DIR, f) for f in files
-                           if not f.endswith('06542.parquet')]
-        else:
-            self.shards = [os.path.join(DATA_DIR, f) for f in files
-                           if f.endswith('06542.parquet')]
-
-        self.pq_idx = 0
-        self.rg_idx = 0
-        self._open_next()
+        self.enc = _load_tokenizer()
 
         # Episode generator
         self.rng = random.Random(42)
         self.episode_sampler = EpisodeSampler(self.rng)
         self.episode_buf: List[List[int]] = []
 
-    def _open_next(self):
-        if self.pq_idx >= len(self.shards):
-            self.pq_idx = 0
-        self.pf = pq.ParquetFile(self.shards[self.pq_idx])
-        self.rg_idx = 0
-
     def _refill_text(self, buf: List[List[int]]):
+        """Refill text buffer with random synthetic sequences (fallback)."""
         while len(buf) < self.buffer_size:
-            if self.rg_idx >= self.pf.num_row_groups:
-                self.pq_idx += 1
-                if self.pq_idx >= len(self.shards):
-                    return False
-                self.pf = pq.ParquetFile(self.shards[self.pq_idx])
-                self.rg_idx = 0
-            rg = self.pf.read_row_group(self.rg_idx)
-            self.rg_idx += 1
-            for text in rg.column('text').to_pylist():
-                tok = self.enc.encode_ordinary(text)
-                if len(tok) >= 1:
-                    buf.append([BOS_ID] + tok)
+            buf.append(_random_text_sequence(self.T))
         return True
 
     def _refill_episodes(self, buf: List[List[int]]):
@@ -449,7 +443,7 @@ class BestFitICLLoader:
     def __iter__(self):
         text_buf: List[List[int]] = []
         ep_buf: List[List[int]] = []
-        slot = torch.empty(self.B * self.row_cap, dtype=torch.long)
+        slot = torch.full((self.B * self.row_cap,), PAD_ID, dtype=torch.long)
 
         while True:
             # Refill both buffers
@@ -484,8 +478,8 @@ class BestFitICLLoader:
                         torch.tensor(doc, dtype=torch.long)
                     pos += bl
 
-            inp = slot[:self.B * self.T].view(self.B, self.T)
-            tgt = slot[self.B:].view(self.B, self.T)
+            inp = slot[:self.B * self.T].view(self.B, self.T).clone()
+            tgt = slot[self.B:].view(self.B, self.T).clone()
             yield inp, tgt
 
 

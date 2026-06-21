@@ -1,0 +1,4 @@
+Step  4800/5000 | loss=0.0312 avg=0.0321 | lr=3.13e-05 | 76298 tok/s | 4124s
+progress: 96.0%
+elapsed: 4124s (1h 8m 43s)
+eta: 171s (2m 50s)

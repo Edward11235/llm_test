@@ -299,12 +299,12 @@ class ICLBenchmark:
 
 def load_model(model_path: str, config_preset: str = "100M", device="cuda"):
     """Load a trained model from checkpoint."""
-    # Model config matching presets
+    # Model config matching presets (must match train_icl.py PRESETS exactly)
     PRESETS = {
-        "50M":  {"n_embd": 288, "n_layer": 6,  "n_head": 6,  "n_kv_head": 2, "n_inner": 1152},
-        "100M": {"n_embd": 512, "n_layer": 8,  "n_head": 8,  "n_kv_head": 2, "n_inner": 2048},
-        "200M": {"n_embd": 768, "n_layer": 12, "n_head": 12, "n_kv_head": 3, "n_inner": 3072},
-        "400M": {"n_embd": 1024,"n_layer": 16, "n_head": 16, "n_kv_head": 4, "n_inner": 4096},
+        "50M":  {"n_embd": 288, "n_layer": 6,  "n_head": 2,  "n_kv_head": 1, "n_inner": 1152},
+        "100M": {"n_embd": 512, "n_layer": 8,  "n_head": 4,  "n_kv_head": 1, "n_inner": 2048},
+        "200M": {"n_embd": 768, "n_layer": 12, "n_head": 6,  "n_kv_head": 1, "n_inner": 3072},
+        "400M": {"n_embd": 1024,"n_layer": 16, "n_head": 8,  "n_kv_head": 2, "n_inner": 4096},
     }
     p = PRESETS.get(config_preset, PRESETS["100M"])
     config = GPTConfig(
@@ -339,11 +339,8 @@ def compare_models(model_dir: str, config_preset: str = "100M", device="cuda"):
         print(f"  No .pt files found in {model_dir}")
         return
 
-    from icl_data import BestFitICLLoader
-    import pickle
-    tokenizer_path = os.path.expanduser("~/.cache/nanochat/tokenizer/tokenizer.pkl")
-    with open(tokenizer_path, 'rb') as f:
-        enc = pickle.load(f)
+    from icl_data import _load_tokenizer
+    enc = _load_tokenizer()
 
     print(f"\n  {'Checkpoint':<40} {'Params':>8} {'ICL Mean':>10}")
     print(f"  {'-'*58}")
@@ -371,15 +368,9 @@ def main():
     device = "cuda" if torch.cuda.is_available() else "cpu"
     print(f"Device: {device}")
 
-    # Tokenizer
-    tokenizer_path = os.path.expanduser("~/.cache/nanochat/tokenizer/tokenizer.pkl")
-    if not os.path.exists(tokenizer_path):
-        print(f"Tokenizer not found at {tokenizer_path}")
-        print("Run nanochat setup first or specify custom tokenizer")
-        return
-    import pickle
-    with open(tokenizer_path, 'rb') as f:
-        enc = pickle.load(f)
+    # Tokenizer — use nanochat if available, fall back to simple byte-level
+    from icl_data import _load_tokenizer
+    enc = _load_tokenizer()
 
     if args.compare and args.model_dir:
         compare_models(args.model_dir, args.preset, device)

@@ -1,0 +1,29 @@
+# Model checkpoints (large binary files)
+runs/**/model_*.pt
+runs/**/*.pt
+
+# Training data (large pickled files)
+data/*.pkl
+
+# Virtual environment
+venv/
+.env/
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Logs
+logs/
+*.log

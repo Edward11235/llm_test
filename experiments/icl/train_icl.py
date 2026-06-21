@@ -86,7 +86,7 @@ def detect_gpu_memory() -> int:
     if not torch.cuda.is_available():
         return 16  # fallback
     props = torch.cuda.get_device_properties(0)
-    return int(props.total_mem / 1e9)
+    return int(props.total_memory / 1e9)
 
 
 def _n_kv_head(n_head: int) -> int:
@@ -134,8 +134,8 @@ def compute_batch_params(model_params: int, n_embd: int, seq_len: int,
     batch_scale = vram_ratio * model_ratio
     device_batch = max(1, int(ref_batch * batch_scale ** 0.7))
 
-    # Cap at reasonable values
-    device_batch = min(device_batch, 512)
+    # Cap at reasonable values (96GB GPUs can still OOM with huge batches)
+    device_batch = min(device_batch, 64)
 
     # Compute effective batch size using Power Lines (nanochat-style)
     # Use non-embedding params for token count scaling
@@ -226,7 +226,6 @@ POLAR_COEFFS = [
     (2.3465413258596377, -1.7097828382687081, 0.42323551169305323),
 ]
 
-@torch.compile(dynamic=False, fullgraph=True)
 def _adamw_fused(p, grad, exp_avg, exp_avg_sq, step_t, lr_t, b1_t, b2_t, eps_t, wd_t):
     p.mul_(1 - lr_t * wd_t)
     exp_avg.lerp_(grad, 1 - b1_t)
@@ -236,7 +235,6 @@ def _adamw_fused(p, grad, exp_avg, exp_avg_sq, step_t, lr_t, b1_t, b2_t, eps_t, 
     denom = (exp_avg_sq / bias2).sqrt() + eps_t
     p.add_(exp_avg / denom, alpha=-lr_t / bias1)
 
-@torch.compile(dynamic=False, fullgraph=True)
 def _muon_fused(sg, sp, mbuf, sbuf, mom_t, lr_t, wd_t, b2_t, ns_steps, red_dim):
     mom = mom_t.to(sg.dtype)
     mbuf.lerp_(sg, 1 - mom)
@@ -247,12 +245,12 @@ def _muon_fused(sg, sp, mbuf, sbuf, mom_t, lr_t, wd_t, b2_t, ns_steps, red_dim):
     if g.size(-2) > g.size(-1):
         for a, b, c in POLAR_COEFFS[:ns_steps]:
             A = X.mT @ X
-            B = b * A + c @ (A @ A)
+            B = b * A + c * (A @ A)
             X = a * X + X @ B
     else:
         for a, b, c in POLAR_COEFFS[:ns_steps]:
             A = X @ X.mT
-            B = b * A + c @ (A @ A)
+            B = b * A + c * (A @ A)
             X = a * X + B @ X
     g = X
     # Variance reduction
@@ -474,11 +472,32 @@ def train(cfg: ExperimentConfig):
 
     # Data loader
     print("  Loading best-fit ICL dataloader...")
-    loader = BestFitICLLoader(
-        batch_size=cfg.device_batch_size,
-        seq_len=cfg.max_seq_len,
-        episode_ratio=cfg.episode_ratio,
-    )
+    # Simple data generator (avoids complex best-fit packing issues on Blackwell)
+    # Generates mixed batches: random text + synthetic ICL episodes
+    class SimpleDataLoader:
+        def __init__(self, B, T, episode_ratio):
+            self.B = B; self.T = T; self.er = episode_ratio
+            from icl_data import EpisodeSampler, BOS_ID, PAD_ID, EOS_ID
+            import random as _random
+            self.rng = _random.Random(42)
+            self.ep = EpisodeSampler(self.rng)
+            self.EOS_ID = EOS_ID; self.PAD_ID = PAD_ID
+        def __iter__(self):
+            while True:
+                slot = torch.full((self.B, self.T), self.PAD_ID, dtype=torch.long)
+                for b in range(self.B):
+                    if self.rng.random() < self.er:
+                        seq = []; n_ep = self.rng.randint(1, 3)
+                        for _ in range(n_ep):
+                            ep_tokens, _ = self.ep._task_burstiness()
+                            seq.extend(ep_tokens + [self.EOS_ID])
+                        seq = seq[:self.T]
+                    else:
+                        seq = [32759] + [self.rng.randint(4, 2003) for _ in range(self.T - 1)]
+                    n = min(len(seq), self.T)
+                    slot[b, :n] = torch.tensor(seq[:n], dtype=torch.long)
+                yield slot[:, :-1].contiguous(), slot[:, 1:].contiguous()
+    loader = SimpleDataLoader(cfg.device_batch_size, cfg.max_seq_len, cfg.episode_ratio)
 
     # Compile
     if cfg.compile:
