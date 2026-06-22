@@ -388,3 +388,48 @@ The original tokenizer (tokenizer.py, before any modifications) produces correct
 - [ ] Test two_sum solution
 - [ ] Push to GitHub with .gitignore (model files excluded)
 
+---
+
+## Phase 11: Indentation Fix — Root Cause Analysis (June 21)
+
+### The Bug
+The tokenizer rule `\s+` greedily matched `\n    ` (newline + 4 spaces) as a **single byte token** (ID=403, space). The model never saw newlines or indentation in its training data. All code collapsed to one line → IndentationError.
+
+### Fix 1: NL_ID Token
+File: `tokenizer.py`
+- Added `NL_ID = 4` — dedicated newline token
+- Inserted `\n+` → NL_ID at rule position 0 (before `\s+`)
+- Changed `\s+` → `[ \t]` (per-space, not collapsed) so indentation depth is preserved
+
+After this: model generates multi-line code with proper 4-space indentation.
+
+### Fix 2: Per-Space Tokenization
+`[ \t]` (each space = 1 token) instead of `[ \t]+` (collapsed to 1 token).
+- `    ` (4 spaces) → 4 SPACE tokens → model tracks indentation depth
+- Allows nested blocks: 8 tokens = deeper indent
+- Fast enough: ~1.3ms per sample
+
+### Fix 3: Class-Stripping Regex Bug
+File: `build_sft_data.py`, `build_pretrain_data.py`
+
+The regex `r'def\s+(\w+)\((.*)\)\s*:'` **failed on return type annotations**:
+```python
+def twoSum(self, nums: List[int], target: int) -> List[int]:
+```
+Greedy `(.*)` ate all closing parens → regex failed → `return code` returned original un-stripped code → class wrapper `class VAR_0:` stayed in SFT data → model learned 8-space indent (inside-class level) instead of 4-space (function level).
+
+Fixed: `r'def\s+(\w+)\(([^)]*)\)\s*.*:'` (non-greedy `[^)]*` stops at first `)`).
+
+### Fix 4: Remove self from parameters
+Added `re.sub(r'\bself\s*,\s*', '', params)` to strip `self` from method signatures after class-stripping.
+
+### Fix 5: Filter self.xxx patterns
+Code with `self.xxx` in body is filtered out — these are class-internal patterns that don't work in standalone functions.
+
+### Status
+- ✅ **Tokenizer**: NL_ID + per-space → model generates multi-line, properly indented Python
+- ✅ **SFT data**: Properly stripped, no class wrapper, correct 4-space indent
+- ✅ **Execution**: Generated code passes syntax check, runs in subprocess
+- ❌ **Logic**: Model still generates wrong algorithms (applies generic patterns to all problems)
+- 🔄 **RLPIF**: Running — execution feedback to teach correct solutions
+

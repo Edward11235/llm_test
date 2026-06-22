@@ -70,3 +70,10 @@ refs/
 *.tmp
 *.log
 /tmp/
+
+# --- Large training artifacts ---
+leetcode_small/runs/
+thinking_model/runs/
+leetcode_small/data/*.pkl
+thinking_model/data/*.pkl
+*.pkl

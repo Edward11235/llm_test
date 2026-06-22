@@ -1,0 +1,30 @@
+INDENTATION FIX LOG — 2026-06-21
+====================================
+
+BUG: tokenizer rule `\s+` matched `\n    ` (newline + 4 spaces) as ONE byte token.
+     Model never saw newlines → all code collapsed to one line → IndentationError.
+
+FIX 1 — NL_ID Token (tokenizer.py):
+  Added NL_ID=4, rule `\n+` → NL_ID at position 0 (before `\s+`)
+  Now: model sees newlines → generates multi-line code
+
+FIX 2 — Per-Space Tokenization (tokenizer.py):
+  Changed `[ \t]+` (collapses spaces) → `[ \t]` (each space = 1 token)
+  4-space indent = 4 SPC tokens → model learns indentation depth
+
+FIX 3 — Class-Stripping Regex (build_sft_data.py, build_pretrain_data.py):
+  Old regex: `r'def\s+(\w+)\((.*)\)\s*:'` FAILS on `-> ReturnType:` annotations
+  Greedy `(.*)` eats closing parens → regex fails → class wrapper stays → 8-space indent
+  Fixed: `r'def\s+(\w+)\(([^)]*)\)\s*.*:'` (stops at first `)`)
+
+FIX 4 — Remove self from params:
+  Added `re.sub(r'\bself\s*,\s*', '', params)` to strip `self` from signatures
+
+FIX 5 — Filter self.xxx:
+  Code with `self.xxx` patterns filtered out (class-internal, breaks standalone functions)
+
+STATUS:
+  ✅ Tokenizer: NL_ID + per-space → generates multi-line, 4-space indented Python
+  ✅ SFT data: no class wrapper, proper 4-space indent, no self
+  ❌ Model logic: still wrong (applies generic patterns instead of solving specific problems)
+  🔄 SFT v6 training: 10000 steps, currently at step 4000/10000, loss 0.29
