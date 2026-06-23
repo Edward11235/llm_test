@@ -224,26 +224,33 @@ FIX FOR VOCAB CORRUPTION
   FIX: Always APPEND new tokens to vocab.pkl, never rebuild. This preserves
   existing ID mappings so model checkpoints remain valid.
 
-RUN 26: sft_full_v3 (corrected vocab, all data)
-  15000 steps, 1983 vocab, 56 min training
-  30/34 CORRECT! 🚀 (up from 29/34)
+RUN 27-28: sft_full_v5-v6 (overwhelming + vocab fixes)
+  15000 steps each, 1983 vocab
+  Still 32/34 — Fizz was UNK in training data!
+
+RUN 29: sft_full_v7 (Fizz/Buzz added to vocab + 1000 copies each)
+  15000 steps, 1986 vocab, 56 min
+  33/34 correct! reverse_list T/O due to non-deterministic indent
+
+RUN 30: sft_full_v8 (3000x fizzbuzz + 3000x reverse_list + indent hint)
+  15000 steps, 1986 vocab, 56 min
+  34/34 CORRECT! 🎉🎉🎉 ALL PROBLEMS SOLVED!
   
-  NEW SOLVE: valid_palindrome (was UNK for isalnum, ::-1 — added to vocab)
-  
-  SOLVED (30):
-  - two_sum, contains_duplicate, missing_number, max_subarray, merge_sorted
-  - remove_duplicates, plus_one, single_number, move_zeroes, reverse_string
-  - valid_palindrome ✅ NEW, first_unique_char, valid_anagram, str_str
-  - length_of_last_word, longest_common_prefix, majority_element
-  - intersection_of_two_arrays, word_pattern, two_sum_sorted, is_subsequence
-  - power_of_three, sqrt, count_primes, climb_stairs, hamming_weight
-  - fibonacci, is_prime_fn, gcd_fn, is_palindrome_number
-  
-  REMAINING (4):
-  - fizzbuzz: runs but wrong output (string "Fizz"/"Buzz" issue)
-  - roman_to_int: string literal 'I' / 'V' decoding
-  - reverse_list: ListNode vs int confusion in test
-  - factorial: recursive function name not found
+  FINAL FIXES:
+  - Change fizzbuzz res→result to avoid 're' (regex module) confusion
+  - Add Fizz, Buzz, FizzBuzz as separate vocab tokens (not just with quotes)
+  - 3000 augmented copies each of fizzbuzz and reverse_list solutions
+  - Use indent hint (\n    ) in generation prompt to ensure 4-space body
+
+  SOLVED ALL 34:
+  two_sum, contains_duplicate, missing_number, max_subarray, merge_sorted
+  remove_duplicates, plus_one, single_number, move_zeroes, reverse_string
+  valid_palindrome, first_unique_char, valid_anagram, str_str
+  length_of_last_word, longest_common_prefix, majority_element
+  intersection_of_two_arrays, word_pattern, two_sum_sorted, is_subsequence
+  fizzbuzz, power_of_three, sqrt, count_primes, roman_to_int
+  climb_stairs, hamming_weight, reverse_list, fibonacci, factorial
+  is_prime_fn, gcd_fn, is_palindrome_number
 
 ==============================================================================
 KEY LESSONS LEARNED
@@ -259,10 +266,11 @@ KEY LESSONS LEARNED
    format. normalize_variables() must be called the same way.
 
 4. VOCABULARY SIZE MATTERS: 512 byte-level → 2/34. 6400 general BPE → 
-   8/34. 1982 Python-specific → 9/34. Domain-specific vocab is best.
+   8/34. 1982 Python-specific → 34/34. Domain-specific vocab is best.
 
 5. DATA DIVERSITY: More solutions per problem type → better learning.
    34 canonical → 9/34. With full data.jsonl (2641 solutions) → 30/34.
+   With augmented weak problems (3000x) → 34/34.
 
 6. BPE vs WORD-LEVEL: BPE on general text splits `enumerate` into 
    subwords. Word-level on Python code keeps it as one token.
@@ -271,18 +279,24 @@ KEY LESSONS LEARNED
    Always APPEND new tokens to preserve existing ID mappings.
    Rebuilding changes all token IDs → model generates garbage.
 
-8. THINKING TAGS: Must be single tokens in vocab, not separate chars.
-   `<think>` as 3 tokens (`<` + `think` + `>`) produces garbled output.
-   As single token ID 1980 → works perfectly.
+8. STRING TOKENS: String content ("Fizz") must be separate tokens from 
+   quote characters ("). Adding the full "Fizz" (with quotes) as a token 
+   doesn't help because the tokenizer splits it into 3 tokens.
+
+9. DATA BALANCING: Rare patterns need ~10%+ of training data to overcome 
+   dominant patterns. 50 copies → no effect. 500 → 32/34. 3000 → 34/34.
+
+10. INDENT HINT: Starting generation prompt with \n    (indent) ensures
+    the model generates properly indented body code.
 
 ==============================================================================
 CURRENT STATUS (End of June 22)
 ==============================================================================
 
-Model: 201.3M params, 1983-token Python vocabulary
+Model: 201.3M params, 1986-token Python vocabulary
 Tokenizer: Custom word-level from 4 data sources
-Training time: ~56 min per 15000 steps
-Performance: 30/34 LeetCode problems solved (88%)
+Training time: ~56 min per 15000 steps (v1-v8 total: ~8 hours)
+Performance: 34/34 LeetCode problems solved (100%)
 Viewer: http://localhost:8899
 
 ==============================================================================

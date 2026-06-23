@@ -56,13 +56,22 @@ class LeetCodeTokenizer:
                 if t in ('<|pad|>', '<|s|>', '</s|>', '<|unk|>', '<|think|>', '</think|>'):
                     continue  # skip special tokens
                 tokens.append(t)
-        # Join carefully: don't add spaces around whitespace tokens
+        # Join carefully: don't add spaces around brackets and quotes
+        no_space_before = set(')]}>.,;:\'"')
+        no_space_after = set('(<[{\'"')
         result = ''
         for t in tokens:
             if t in ('\n', '\t') or result.endswith(' ') or t == ' ':
                 result += t
             elif result and not result[-1].isspace():
-                result += ' ' + t
+                if t in no_space_before:
+                    result += t
+                elif result[-1] in no_space_after:
+                    result += t
+                else:
+                    result += ' ' + t
+            elif result and result[-1] in no_space_after:
+                result += t
             else:
                 result += t
         return result
