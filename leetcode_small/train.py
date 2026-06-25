@@ -275,8 +275,20 @@ def train(args):
         n_head=args.n_head,
         n_kv_head=args.n_kv_head,
         n_inner=args.n_inner,
+        use_checkpoint=args.checkpoint,
         device=device,
     )
+    
+    # Load pretrained checkpoint if specified
+    if args.load:
+        print(f"[train] Loading checkpoint from {args.load}...")
+        ckpt = torch.load(args.load, map_location=device)
+        if 'model_state_dict' in ckpt:
+            # Full checkpoint from our training
+            model.load_state_dict(ckpt['model_state_dict'])
+        else:
+            model.load_state_dict(ckpt)
+        print("[train] Checkpoint loaded")
     
     # Data
     if args.data and os.path.exists(args.data):
@@ -514,6 +526,10 @@ def main():
                         help='Path to pre-tokenized .pkl file (skip download+tokenize)')
     parser.add_argument('--grad-accum', type=int, default=1,
                         help='Gradient accumulation steps')
+    parser.add_argument('--load', type=str, default=None,
+                        help='Path to model checkpoint for fine-tuning')
+    parser.add_argument('--checkpoint', action='store_true',
+                        help='Enable gradient checkpointing (reduces memory)')
     
     # Logging
     parser.add_argument('--log-every', type=int, default=100)

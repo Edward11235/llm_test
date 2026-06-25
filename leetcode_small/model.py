@@ -113,22 +113,29 @@ class MLP(nn.Module):
 
 
 class Block(nn.Module):
-    def __init__(self, d_model, n_heads, n_kv_heads, d_ff):
+    def __init__(self, d_model, n_heads, n_kv_heads, d_ff, use_checkpoint=False):
         super().__init__()
         self.ln_1 = RMSNorm(d_model)
         self.attn = GQAAttention(d_model, n_heads, n_kv_heads)
         self.ln_2 = RMSNorm(d_model)
         self.mlp = MLP(d_model, d_ff)
+        self.use_checkpoint = use_checkpoint
 
     def forward(self, x, cos, sin):
-        x = x + self.attn(self.ln_1(x), cos, sin)
-        x = x + self.mlp(self.ln_2(x))
+        if self.use_checkpoint and self.training:
+            from torch.utils.checkpoint import checkpoint
+            x = x + checkpoint(self.attn, self.ln_1(x), cos, sin, use_reentrant=False)
+            x = x + checkpoint(self.mlp, self.ln_2(x), use_reentrant=False)
+        else:
+            x = x + self.attn(self.ln_1(x), cos, sin)
+            x = x + self.mlp(self.ln_2(x))
         return x
 
 
 class GPTConfig:
     def __init__(self, vocab_size=2048, n_positions=1024, n_embd=768,
-                 n_layer=18, n_head=12, n_kv_head=4, n_inner=6144):
+                 n_layer=18, n_head=12, n_kv_head=4, n_inner=6144,
+                 use_checkpoint=False):
         self.vocab_size = vocab_size
         self.n_positions = n_positions
         self.n_embd = n_embd
@@ -136,6 +143,7 @@ class GPTConfig:
         self.n_head = n_head
         self.n_kv_head = n_kv_head
         self.n_inner = n_inner
+        self.use_checkpoint = use_checkpoint
 
 
 class GPT(nn.Module):
@@ -145,7 +153,8 @@ class GPT(nn.Module):
 
         self.wte = nn.Embedding(config.vocab_size, config.n_embd)
         self.blocks = nn.ModuleList([
-            Block(config.n_embd, config.n_head, config.n_kv_head, config.n_inner)
+            Block(config.n_embd, config.n_head, config.n_kv_head, config.n_inner,
+                  use_checkpoint=getattr(config, 'use_checkpoint', False))
             for _ in range(config.n_layer)
         ])
         self.ln_f = RMSNorm(config.n_embd)
@@ -208,8 +217,8 @@ class GPT(nn.Module):
 
 def make_model(vocab_size=2048, n_positions=1024, n_embd=768, n_layer=18,
                n_head=12, n_kv_head=4, n_inner=6144, use_relu2=False,
-               device='cuda'):
-    """Create a ~50M GPT model for LeetCode."""
+               use_checkpoint=False, device='cuda'):
+    """Create a GPT model for LeetCode."""
     config = GPTConfig(
         vocab_size=vocab_size,
         n_positions=n_positions,
@@ -218,6 +227,7 @@ def make_model(vocab_size=2048, n_positions=1024, n_embd=768, n_layer=18,
         n_head=n_head,
         n_kv_head=n_kv_head,
         n_inner=n_inner,
+        use_checkpoint=use_checkpoint,
     )
     model = GPT(config).to(device)
     params = model.param_count()
